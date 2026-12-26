@@ -54,6 +54,7 @@
         $("talk").disabled = false;
         status(m.text);
       } else if (m.type === "done") {
+        add(m.report);
         m.results.forEach((t, i) => add(`Q${i + 1}: ${t.score ?? "-"}/10 ${t.feedback ?? ""}`));
         status("Interview complete");
       } else if (m.type === "error") {

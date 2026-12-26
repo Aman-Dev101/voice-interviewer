@@ -8,6 +8,7 @@ from tools import make_tools
 from session import Session, PATH
 from interviewer import SYSTEM, MAX_QUESTIONS, latest
 from transcriber import transcribe_audio
+from report import build_report
 
 app = FastAPI()
 
@@ -71,7 +72,8 @@ async def interview(ws: WebSocket, topic: str = "Python"):
             await scoring
             session.save()
 
-        await ws.send_json({"type": "done", "results": session.turns})
+        report = await asyncio.to_thread(build_report, session)
+        await ws.send_json({"type": "done", "results": session.turns, "report": report})
         PATH.unlink(missing_ok=True)
         await ws.close()
     except WebSocketDisconnect:
