@@ -1,15 +1,24 @@
-from llm import ask
+from llm import ask_with_tools
 from session import Session, PATH
+from tools import make_tools
+
 
 SYSTEM = ("You are a technical interviewer. Ask exactly one short, spoken-style "
           "question. No code blocks, markdown or answers.")
 MAX_QUESTIONS = 5
 
-def next_question(session):
-    return ask(f"Topic: {session.topic}\nInterview so far:\n{session.history()}\n"
-               "If the last answer was vague or wrong, ask one follow-up about it. "
-               "Otherwise ask about something new.", SYSTEM)
+def latest(session):
+    if not session.turns:
+        return "No answer yet; do not call record_score."
+    t = session.turns[-1]
+    return f"Score ONLY this latest answer with record_score:\nQ: {t['question']}\nA: {t['answer']}"
 
+def next_question(session):
+    return ask_with_tools(
+        f"Topic: {session.topic}\nInterview so far:\n{session.history()}\n\n"
+        f"{latest(session)}\n\nThen reply with only the next question: a follow-up if "
+        "that answer was weak, otherwise a new one. For Python use get_question and "
+        "repeat its question word for word.", SYSTEM, make_tools(session))
 if __name__ == "__main__":
     session = Session.load()
     if session:
@@ -20,6 +29,10 @@ if __name__ == "__main__":
     while True:
         if not session.turns or session.turns[-1]["answer"]:
             if len(session.turns) >= MAX_QUESTIONS:
+                ask_with_tools(f"Call record_score for this answer:\n{session.history()}",
+                               SYSTEM, make_tools(session))
+                for i, t in enumerate(session.turns, 1):
+                    print(f"Q{i}: {t.get('score', '-')}/10 {t.get('feedback', '')}")
                 PATH.unlink(missing_ok=True)
                 print("Interview complete")
                 break
