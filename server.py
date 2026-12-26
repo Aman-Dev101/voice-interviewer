@@ -3,16 +3,19 @@ import asyncio
 import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from google.genai import types
-from llm import client, ask_with_tools
+from llm import client, ask_with_tools,GRADER
 from tools import make_tools
 from session import Session, PATH
 from interviewer import SYSTEM, MAX_QUESTIONS, latest
 from transcriber import transcribe_audio
 from report import build_report
+import time
+from metrics import log_latency
 
 app = FastAPI()
 
 def score(session, prompt):
+    GRADER + " Call record_score once."
     record_score = make_tools(session)[1]
     ask_with_tools(prompt, "You grade interview answers. Call record_score once.",
                    [record_score])
@@ -21,12 +24,16 @@ async def stream_question(ws, session):
     prompt = (f"Topic: {session.topic}\nInterview so far:\n{session.history()}\n"
               "Reply with only the next question. Ask a follow-up only if the last answer "
               "was weak; otherwise switch to a different subtopic not covered yet.")
+    start = time.perf_counter()
     stream = await client.aio.models.generate_content_stream(
         model="gemini-3.5-flash-lite", contents=prompt,
         config=types.GenerateContentConfig(system_instruction=SYSTEM))
     text = ""
     async for chunk in stream:
+        log_latency("full_question", time.perf_counter() - start)
         if chunk.text:
+            if not text:
+                log_latency("first_token", time.perf_counter() - start)
             text += chunk.text
             await ws.send_json({"type": "token", "text": chunk.text})
     if not text.strip():
@@ -44,7 +51,10 @@ async def receive_answer(ws):
         return (msg.get("text") or "").strip()
     if len(data) % 4 or len(data) > 16000 * 4 * 90:  # float32, max 90 seconds
         return ""
-    return await asyncio.to_thread(transcribe_audio, np.frombuffer(data, np.float32))
+    start = time.perf_counter()
+    text = await asyncio.to_thread(transcribe_audio, np.frombuffer(data, np.float32))
+    log_latency("transcription", time.perf_counter() - start)
+    return text
 
 @app.websocket("/interview")
 async def interview(ws: WebSocket, topic: str = "Python"):
