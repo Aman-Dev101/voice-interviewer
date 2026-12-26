@@ -5,15 +5,17 @@ from faster_whisper import WhisperModel
 
 model = WhisperModel("base.en", device="cpu", compute_type="int8")
 
-def transcribe(path):
+def transcribe_audio(audio):
     start = time.perf_counter()
-    with wave.open(path, "rb") as f:
-        frames = f.readframes(f.getnframes())
-    audio = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768
     segments, _ = model.transcribe(audio, vad_filter=True)
     text = " ".join(s.text.strip() for s in segments)
     print(f"(transcribed in {time.perf_counter() - start:.1f}s)")
     return text
+
+def transcribe(path):
+    with wave.open(path, "rb") as f:
+        frames = f.readframes(f.getnframes())
+    return transcribe_audio(np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768)
 
 if __name__ == "__main__":
     print(transcribe("answer.wav"))
