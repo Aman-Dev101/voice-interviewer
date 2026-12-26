@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Voice Interviewer</title>
+  <style>
+    body { font-family: sans-serif; max-width: 700px; margin: 40px auto; }
+    button, input { padding: 8px; margin: 4px 0; }
+    #log p { background: #f4f4f4; padding: 10px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Voice Mock Interviewer</h1>
+  <input id="topic" value="Python">
+  <button id="start">Start</button>
+  <button id="talk" disabled>Record answer</button>
+  <div id="status"></div>
+  <div id="log"></div>
+  <script>
+    const $ = id => document.getElementById(id);
+    let ws, recorder, timer, question;
+    const add = text => {
+      const p = document.createElement("p");
+      p.textContent = text;
+      $("log").append(p);
+      return p;
+    };
+    const status = text => $("status").textContent = text;
+
+    $("start").onclick = () => {
+      $("start").disabled = true;
+      question = null;
+      const topic = encodeURIComponent($("topic").value);
+      ws = new WebSocket(`ws://${location.host}/interview?topic=${topic}`);
+      ws.onmessage = e => handle(JSON.parse(e.data));
+      ws.onclose = () => {
+        $("start").disabled = false;
+        $("talk").disabled = true;
+      };
+    };
+
+    function handle(m) {
+      if (m.type === "token") {
+        question ??= add("Q: ");
+        question.textContent += m.text;
+      } else if (m.type === "end") {
+        speechSynthesis.speak(new SpeechSynthesisUtterance(question.textContent.slice(3)));
+        question = null;
+        $("talk").disabled = false;
+        status("Your turn");
+      } else if (m.type === "transcript") {
+        add("You: " + m.text);
+      } else if (m.type === "retry") {
+        $("talk").disabled = false;
+        status(m.text);
+      } else if (m.type === "done") {
+        m.results.forEach((t, i) => add(`Q${i + 1}: ${t.score ?? "-"}/10 ${t.feedback ?? ""}`));
+        status("Interview complete");
+      } else if (m.type === "error") {
+        status(m.text);
+      }
+    }
+
+    $("talk").onclick = async () => {
+      if (recorder?.state === "recording") return recorder.stop();
+      speechSynthesis.cancel();
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch {
+        return status("Microphone blocked. Allow it in the browser and try again.");
+      }
+      const chunks = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = e => chunks.push(e.data);
+      recorder.onstop = async () => {
+        clearTimeout(timer);
+        stream.getTracks().forEach(t => t.stop());
+        $("talk").textContent = "Record answer";
+        $("talk").disabled = true;
+        status("Transcribing...");
+        const ctx = new AudioContext({ sampleRate: 16000 });
+        const audio = await ctx.decodeAudioData(await new Blob(chunks).arrayBuffer());
+        ctx.close();
+        ws.send(audio.getChannelData(0).slice().buffer);
+      };
+      recorder.start();
+      timer = setTimeout(() => recorder.stop(), 85000);
+      $("talk").textContent = "Stop";
+      status("Recording...");
+    };
+  </script>
+</body>
+</html>

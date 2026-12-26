@@ -1,3 +1,4 @@
+from fastapi.responses import FileResponse
 import asyncio
 import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -79,3 +80,7 @@ async def interview(ws: WebSocket, topic: str = "Python"):
         print("Interview error:", e)
         await ws.send_json({"type": "error", "text": "Something failed. Reconnect to resume."})
         await ws.close()
+
+@app.get("/")
+def home():
+    return FileResponse("static/index.html")
