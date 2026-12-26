@@ -3,6 +3,7 @@ from session import Session, PATH
 from tools import make_tools
 from recorder import record
 from transcriber import transcribe
+from speaker import speak
 
 
 SYSTEM = ("You are a technical interviewer. Ask exactly one short, spoken-style "
@@ -41,6 +42,7 @@ if __name__ == "__main__":
             session.turns.append({"question": next_question(session), "answer": None})
             session.save()
         print(f"\nQ{len(session.turns)}: {session.turns[-1]['question']}")
+        speak(session.turns[-1]["question"].replace("`", "").replace("==", "double equals"))
         path = record()
         if path == "quit":
             break
