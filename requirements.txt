@@ -3,3 +3,4 @@ python-dotenv
 session.json
 sounddevice
 numpy
+faster-whisper

@@ -6,7 +6,8 @@ RATE = 16000
 
 def record(path="answer.wav"):
     chunks = []
-    input("Press Enter to start speaking")
+    if input("Press Enter to speak (or type quit): ").strip().lower() == "quit":
+        return "quit"
     try:
         with sd.InputStream(samplerate=RATE, channels=1, dtype="int16",
                             callback=lambda data, *_: chunks.append(data.copy())):

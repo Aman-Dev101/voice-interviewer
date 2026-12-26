@@ -1,6 +1,8 @@
 from llm import ask_with_tools
 from session import Session, PATH
 from tools import make_tools
+from recorder import record
+from transcriber import transcribe
 
 
 SYSTEM = ("You are a technical interviewer. Ask exactly one short, spoken-style "
@@ -39,8 +41,12 @@ if __name__ == "__main__":
             session.turns.append({"question": next_question(session), "answer": None})
             session.save()
         print(f"\nQ{len(session.turns)}: {session.turns[-1]['question']}")
-        answer = input("Your answer (or quit): ").strip()
-        if answer.lower() == "quit":
+        path = record()
+        if path == "quit":
             break
+        if path is None:
+            continue
+        answer = transcribe(path)
+        print("You said:", answer)
         session.turns[-1]["answer"] = answer or None
         session.save()
